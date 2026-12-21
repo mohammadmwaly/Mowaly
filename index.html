@@ -56,6 +56,7 @@ button{cursor:pointer}
 <div id="ask" class="box" hidden><p>رقم العداد الموجود في الموقع</p><input id="num" inputmode="numeric"><button id="numScan">مسح باركود</button><button id="numOk">حفظ</button><button id="numNo">إلغاء</button></div>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
+const ESRI_KEY=''; // الصق مفتاح Esri بين علامتي التنصيص
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
 let base=[],edits={},added=[],rows=[],db,map,markers=[],found=null,myPos,meDot,meRing,follow=false;
@@ -221,7 +222,7 @@ let street,satellite;
 $('sat').onclick=async()=>{
  if(!map)return;
  if(satellite&&map.hasLayer(satellite)){satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي';return}
- let k=localStorage.getItem('esri');
+ let k=ESRI_KEY||localStorage.getItem('esri');
  if(!k){k=(prompt('الصق مفتاح Esri (مرة واحدة فقط)')||'').trim();if(!k)return;localStorage.setItem('esri',k)}
  const url='https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(k);
  say('جاري فحص المفتاح…');
