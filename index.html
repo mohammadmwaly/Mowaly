@@ -56,7 +56,7 @@ button{cursor:pointer}
 <div id="ask" class="box" hidden><p>رقم العداد الموجود في الموقع</p><input id="num" inputmode="numeric"><button id="numScan">مسح باركود</button><button id="numOk">حفظ</button><button id="numNo">إلغاء</button></div>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
-const ESRI_KEY=''; // الصق مفتاح Esri بين علامتي التنصيص
+const ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين علامتي التنصيص
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
 let base=[],edits={},added=[],rows=[],db,map,markers=[],found=null,myPos,meDot,meRing,follow=false;
