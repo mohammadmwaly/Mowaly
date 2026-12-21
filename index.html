@@ -24,6 +24,7 @@ button{cursor:pointer}
 #bar>*{width:100%;min-height:44px;padding:8px 4px;font-size:14px}
 #map{flex:1;min-height:200px;background:#dde7ec}
 #panel{max-height:40%;overflow:auto;padding:0 10px}
+#panel:not(:empty){padding-bottom:64px}
 .row{border-bottom:1px solid #d5e0e6;padding:8px 0}
 .bad{color:#c4161c}
 .row button{padding:7px 10px;margin:4px 0 0 4px}
@@ -45,6 +46,8 @@ button{cursor:pointer}
 <select id="city"><option value="">كل المدن</option></select>
 <button id="stats">إحصائيات</button>
 <button id="exp">تصدير إكسل</button>
+<button id="sat">قمر صناعي</button>
+<button id="dot">إخفاء نقطتي</button>
 </div>
 <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
 <div id="msg"></div>
@@ -196,7 +199,8 @@ let layer;
 function initMap(){
  if(!window.L)return say('تعذر تحميل الخريطة، تأكد من الإنترنت');
  map=L.map('map').setView([28.3835,36.566],12);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+ street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+ map.attributionControl.setPrefix(false);
  layer=L.layerGroup().addTo(map);
  meRing=L.circle([0,0],{radius:0,weight:0,fillOpacity:.12,interactive:false}).addTo(map);
  meDot=L.circleMarker([0,0],{radius:0,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
@@ -205,8 +209,25 @@ function initMap(){
 }
 navigator.geolocation?.watchPosition(p=>{
  myPos={lat:p.coords.latitude,lng:p.coords.longitude};
- if(meDot){meDot.setLatLng(myPos).setRadius(9).bringToFront();meRing.setLatLng(myPos).setRadius(p.coords.accuracy);if(follow)map.panTo(myPos)}
+ if(meDot){meDot.setLatLng(myPos).setRadius(7);if(map.hasLayer(meDot))meDot.bringToFront();meRing.setLatLng(myPos).setRadius(p.coords.accuracy);if(follow)map.panTo(myPos)}
 },()=>say('فعّل صلاحية الموقع للمتصفح'),{enableHighAccuracy:true});
+$('dot').onclick=()=>{
+ if(!map)return;
+ const on=map.hasLayer(meDot);
+ [meRing,meDot].forEach(l=>on?l.remove():l.addTo(map));
+ $('dot').textContent=on?'إظهار نقطتي':'إخفاء نقطتي';
+};
+let street,satellite;
+$('sat').onclick=()=>{
+ if(!map)return;
+ if(satellite&&map.hasLayer(satellite)){satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي';return}
+ const k=localStorage.getItem('esri')||(prompt('الصق مفتاح Esri (مرة واحدة فقط)')||'').trim();
+ if(!k)return;
+ localStorage.setItem('esri',k);
+ satellite=L.tileLayer('https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(k),{maxZoom:19,attribution:'Powered by Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
+ satellite.once('tileerror',()=>{localStorage.removeItem('esri');say('تعذر تحميل صور القمر الصناعي، راجع المفتاح واضغط الزرار مرة أخرى');satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي'});
+ street.remove();satellite.addTo(map);$('sat').textContent='خريطة عادية';
+};
 $('me').onclick=()=>{if(!myPos||!map)return say('لم يتم تحديد الموقع أو الخريطة بعد');follow=true;found=null;map.setView(myPos,18);draw()};
 $('near').onclick=()=>{
  if(!myPos)return say('لم يتم تحديد موقعك بعد');
