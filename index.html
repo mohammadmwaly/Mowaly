@@ -218,15 +218,25 @@ $('dot').onclick=()=>{
  $('dot').textContent=on?'إظهار نقطتي':'إخفاء نقطتي';
 };
 let street,satellite;
-$('sat').onclick=()=>{
+$('sat').onclick=async()=>{
  if(!map)return;
  if(satellite&&map.hasLayer(satellite)){satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي';return}
- const k=localStorage.getItem('esri')||(prompt('الصق مفتاح Esri (مرة واحدة فقط)')||'').trim();
- if(!k)return;
- localStorage.setItem('esri',k);
- satellite=L.tileLayer('https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(k),{maxZoom:19,attribution:'Powered by Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
- satellite.once('tileerror',()=>{localStorage.removeItem('esri');say('تعذر تحميل صور القمر الصناعي، راجع المفتاح واضغط الزرار مرة أخرى');satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي'});
- street.remove();satellite.addTo(map);$('sat').textContent='خريطة عادية';
+ let k=localStorage.getItem('esri');
+ if(!k){k=(prompt('الصق مفتاح Esri (مرة واحدة فقط)')||'').trim();if(!k)return;localStorage.setItem('esri',k)}
+ const url='https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(k);
+ say('جاري فحص المفتاح…');
+ let why='';
+ try{
+  const res=await fetch(url.replace('{z}/{y}/{x}','0/0/0'));
+  if(!res.ok||!(res.headers.get('content-type')||'').startsWith('image'))why=res.status+' '+(await res.text()).slice(0,200);
+ }catch(e){why='لا يوجد اتصال بخدمة Esri'}
+ if(why){
+  say('تعذر فتح القمر الصناعي');
+  if(confirm('رد Esri: '+why+'\n\nهل تريد تغيير المفتاح؟')){localStorage.removeItem('esri');$('sat').onclick()}
+  return;
+ }
+ satellite=L.tileLayer(url,{maxZoom:19,maxNativeZoom:18,attribution:'Powered by Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
+ street.remove();satellite.addTo(map);$('sat').textContent='خريطة عادية';say('تم تشغيل القمر الصناعي');
 };
 $('me').onclick=()=>{if(!myPos||!map)return say('لم يتم تحديد الموقع أو الخريطة بعد');follow=true;found=null;map.setView(myPos,18);draw()};
 $('near').onclick=()=>{
