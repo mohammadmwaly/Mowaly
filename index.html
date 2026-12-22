@@ -34,6 +34,7 @@ button{cursor:pointer}
 <body>
 <header>
 <input id="q" inputmode="numeric" placeholder="رقم العداد">
+<button id="clr">✕</button>
 <button id="scan">مسح باركود</button>
 <button id="go">بحث</button>
 </header>
@@ -47,43 +48,47 @@ button{cursor:pointer}
 <button id="stats">إحصائيات</button>
 <button id="exp">تصدير إكسل</button>
 <button id="sat">قمر صناعي</button>
+<button id="sync">مزامنة</button>
 <button id="dot">إخفاء نقطتي</button>
 </div>
 <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
 <div id="msg"></div>
 <div id="map" dir="ltr" style="isolation:isolate"></div>
 <div id="panel"></div>
-<div id="ask" class="box" hidden><p>رقم العداد الموجود في الموقع</p><input id="num" inputmode="numeric"><button id="numScan">مسح باركود</button><button id="numOk">حفظ</button><button id="numNo">إلغاء</button></div>
+<div id="fix" class="box" hidden><p>تصحيح: املأ الغلط فقط</p><input id="num" inputmode="numeric" placeholder="رقم العداد المصحح"><button id="numScan">مسح باركود</button><input id="la" inputmode="decimal" placeholder="Lat"><input id="lo" inputmode="decimal" placeholder="Long"><button id="here">موقعي الحالي</button><button id="pin">حدد على الخريطة</button><button id="fixOk">حفظ</button><button id="fixNo">إلغاء</button></div>
+<button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
-const ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين علامتي التنصيص
+const ESRI_KEY=''; // الصق مفتاح Esri بين علامتي التنصيص
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
-let base=[],edits={},added=[],rows=[],db,map,markers=[],found=null,myPos,meDot,meRing,follow=false;
+let base=[],added=[],edits={},pending={},rows=[],db,map,layer,found=null,myPos,meDot,meRing,follow=false;
 const say=t=>$('msg').textContent=t;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const digits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
-
-/* تخزين البيانات على الموبايل */
+const decimal=s=>parseFloat(String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.'));
 const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('meters',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=no});
 const get=k=>new Promise(ok=>{const r=db.transaction('s').objectStore('s').get(k);r.onsuccess=()=>ok(r.result)});
 const put=(k,v)=>new Promise((ok,no)=>{const t=db.transaction('s','readwrite');t.objectStore('s').put(v,k);t.oncomplete=ok;t.onerror=t.onabort=no});
-const saveEdits=()=>Promise.all([put('edits',edits),put('added',added)]).catch(()=>alert('لم يتم الحفظ، راجع مساحة الموبايل'));
+const saveEdits=()=>Promise.all([put('edits',edits),put('pending',pending)]).catch(()=>alert('لم يتم الحفظ'));
+const idOf=r=>[r['Survey Meter'],r['Replacing Meter'],r.Lat,r.Long,r.Contractor].join('|');
+const ed=r=>edits[r.id]||{};
+const status=r=>ed(r).status||r.Status||'';
+const color=r=>status(r)==='خطأ'?'#c4161c':status(r)==='صحيح'?'#15803d':'#d97706';
+const valid=r=>Math.abs(r.la)<=90&&Math.abs(r.lo)<=180&&(r.la||r.lo);
 
 function prepare(){
  rows=base.concat(added);
- rows.forEach((r,i)=>{r.i=i;r.s=digits(r['Survey Meter']);r.r=digits(r['Replacing Meter']);r.la=parseFloat(r.Lat);r.lo=parseFloat(r.Long)});
+ rows.forEach((r,i)=>{r.i=i;r.id=idOf(r);r.s=digits(r['Survey Meter']);r.r=digits(r['Replacing Meter']);r.la=parseFloat(r.Lat);r.lo=parseFloat(r.Long)});
  for(const [id,col] of [['con','Contractor'],['pri','Priority'],['city','City']]){
   const first=$(id).options[0].outerHTML;
   $(id).innerHTML=first+[...new Set(rows.map(r=>String(r[col]??'')).filter(Boolean))].sort().map(v=>`<option>${esc(v)}</option>`).join('');
  }
  say(rows.length?`${rows.length} موقع جاهز`:'حمّل ملف الإكسل للبدء');
 }
-
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
- if((added.length||Object.keys(edits).length)&&!confirm('الملف الجديد سيمسح التعديلات المحفوظة. هل صدّرتها؟'))return;
  say('جاري قراءة الملف، قد يستغرق دقيقة…');
  try{
   const wb=XLSX.read(await f.arrayBuffer(),{dense:true});
@@ -94,29 +99,96 @@ $('file').onchange=async e=>{
   const miss=COLS.filter((c,i)=>!names[i]);
   if(miss.length)return say('أعمدة ناقصة: '+miss.join(', '));
   base=raw.map(o=>Object.fromEntries(COLS.map((c,i)=>[c,o[names[i]]])));
-  edits={};added=[];
-  await put('base',base);await saveEdits();
+  added=[];await put('base',base);await put('added',added);
   found=null;prepare();draw();
- }catch(err){say('تعذرت قراءة أو حفظ الملف. جرّب حفظه بصيغة CSV')}
+ }catch(err){say('تعذرت قراءة أو حفظ الملف')}
 };
-
 const filtered=()=>rows.filter(r=>(!$('con').value||String(r.Contractor)===$('con').value)&&(!$('pri').value||String(r.Priority)===$('pri').value)&&(!$('city').value||String(r.City)===$('city').value));
 const dist=(r,p)=>Math.hypot((r.la-p.lat)*111320,(r.lo-p.lng)*111320*Math.cos(p.lat*Math.PI/180));
-const status=r=>edits[r.i]?.status||r.Status||'';
-const color=r=>status(r)==='خطأ'?'#c4161c':status(r)==='صحيح'?'#15803d':status(r)==='جديد'?'#7c3aed':'#d97706';
 
 function search(){
  const q=digits($('q').value);
  if(q.length<5)return say('اكتب 5 أرقام على الأقل');
  const hit=v=>v.length>=5&&(v.endsWith(q)||q.endsWith(v));
- found=rows.filter(r=>hit(r.s)||hit(r.r));
- const n=new Set(found.map(r=>hit(r.s)?r.s:r.r)).size;
- say(`${found.length} موقع`+(n>1?` — تنبيه: يوجد ${n} أرقام مختلفة مطابقة، تأكد من الرقم`:''));
- follow=false;list(found);draw(true);
+ found=rows.filter(r=>hit(r.s)||hit(r.r)||hit(ed(r).meter||''));
+ say(`${found.length} موقع`);follow=false;list(found);draw(true);
 }
 $('go').onclick=search;
+$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+$('clr').onclick=()=>{
+ ['q','con','pri','city'].forEach(id=>$(id).value='');
+ found=null;follow=false;$('panel').innerHTML='';say(`${rows.length} موقع`);fit(rows);draw();
+};
+function fit(a){
+ const v=a.filter(valid);if(!map||!v.length)return;
+ const range=k=>{const x=v.map(r=>r[k]).sort((p,q)=>p-q),c=Math.floor(x.length*.01);return[x[c],x[x.length-1-c]]};
+ const A=range('la'),O=range('lo');
+ map.fitBounds([[A[0],O[0]],[A[1],O[1]]],{maxZoom:17});
+}
+function list(a){
+ $('panel').innerHTML=a.slice(0,100).map(r=>{const e=ed(r);return `<div class="row ${status(r)==='خطأ'?'bad':''}">
+ <b>${esc(r['Survey Meter'])}</b> ${r['Replacing Meter']?'| البديل: '+esc(r['Replacing Meter']):''}<br>
+ ${esc(r.Contractor)}، أولوية ${esc(r.Priority)}، ${esc(r.Area)}، ${esc(r.City)}<br>
+ ${esc(r.Lat)}, ${esc(r.Long)} ${myPos&&valid(r)?`، على بعد ${Math.round(dist(r,myPos))} م`:''} ${esc(status(r))}
+ ${e.meter?'<br>العداد المصحح: '+esc(e.meter):''}${e.lat?`<br>الإحداثيات المصححة: ${esc(e.lat)}, ${esc(e.lng)}`:''}<br>
+ <button data-a="show" data-i="${r.i}">على الخريطة</button><button data-a="nav" data-i="${r.i}">اتجاهات</button><button data-a="ok" data-i="${r.i}">الإحداثي صح</button><button data-a="no" data-i="${r.i}">الإحداثي غلط</button></div>`}).join('')||'<p>لا توجد نتائج</p>';
+}
+async function record(r,data){
+ edits[r.id]=pending[r.id]={...data,ts:Date.now(),time:new Date().toLocaleString('en-GB')};
+ await saveEdits();list(found&&found.includes(r)?found:[r]);draw();sync();
+}
+const pos=r=>ed(r).lat?[+ed(r).lat,+ed(r).lng]:[r.la,r.lo];
+$('panel').onclick=e=>{
+ const a=e.target.dataset.a;if(!a)return;
+ const r=rows[e.target.dataset.i];
+ if(a==='nav')return window.open(`https://www.google.com/maps/dir/?api=1&destination=${pos(r)}`);
+ if(a==='show'){follow=false;if(map&&valid(r))map.setView(pos(r),19);return}
+ if(a==='ok')return record(r,{status:'صحيح'});
+ fix(r);
+};
+function fix(r){
+ const e=ed(r);
+ $('num').value=e.meter||'';$('la').value=e.lat||'';$('lo').value=e.lng||'';$('fix').hidden=false;
+ const set=(a,b)=>{$('la').value=a.toFixed(7);$('lo').value=b.toFixed(7)};
+ $('here').onclick=()=>myPos?set(myPos.lat,myPos.lng):alert('لم يتم تحديد موقعك بعد');
+ $('pin').onclick=()=>{
+  if(!map)return;
+  $('fix').hidden=true;$('pinOk').hidden=false;follow=false;
+  const start=$('la').value?[decimal($('la').value),decimal($('lo').value)]:valid(r)?[r.la,r.lo]:map.getCenter();
+  map.setView(start,19);
+  const m=L.marker(start,{draggable:true}).addTo(map),tap=ev=>m.setLatLng(ev.latlng);
+  map.on('click',tap);
+  $('pinOk').onclick=()=>{const p=m.getLatLng();set(p.lat,p.lng);map.off('click',tap);m.remove();$('pinOk').hidden=true;$('fix').hidden=false};
+ };
+ $('fixNo').onclick=()=>$('fix').hidden=true;
+ $('fixOk').onclick=()=>{
+  const d={status:'خطأ'},n=digits($('num').value),a=$('la').value.trim(),b=$('lo').value.trim();
+  if(n)d.meter=n;
+  if(a||b){
+   if(!(Math.abs(decimal(a))<=90&&Math.abs(decimal(b))<=180))return alert('إحداثيات غير صحيحة');
+   d.lat=String(decimal(a));d.lng=String(decimal(b));
+  }
+  $('fix').hidden=true;record(r,d);
+ };
+}
+$('numScan').onclick=async()=>{const n=await scan();if(n)$('num').value=n};
 
-/* مسح الباركود بالكاميرا */
+function draw(zoomTo){
+ if(!map)return;
+ layer.clearLayers();
+ let a=found;
+ if(!a){const b=map.getBounds();a=filtered().filter(r=>valid(r)&&b.contains([r.la,r.lo]))}
+ a=a.filter(valid);
+ const step=Math.ceil(a.length/1500)||1;
+ const dot=(p,c,r)=>L.circleMarker(p,{radius:8,fillColor:c,fillOpacity:1,color:'#fff',weight:2})
+  .bindPopup('<b>'+esc(ed(r).meter||r['Survey Meter'])+'</b>',{autoPan:false}).on('click',()=>list([r])).addTo(layer);
+ const pts=[];
+ for(let i=0;i<a.length;i+=step){
+  const r=a[i];dot([r.la,r.lo],color(r),r);pts.push([r.la,r.lo]);
+  if(ed(r).lat){dot(pos(r),'#7c3aed',r);pts.push(pos(r))}
+ }
+ if(zoomTo&&pts.length)map.fitBounds(pts,{maxZoom:18,padding:[20,20]});
+}
 async function scan(){
  if(!window.Html5Qrcode){alert('تعذر تحميل قارئ الباركود، تأكد من الإنترنت');return null}
  $('cam').hidden=false;
@@ -133,91 +205,6 @@ async function scan(){
  return code&&digits(code);
 }
 $('scan').onclick=async()=>{const n=await scan();if(n){$('q').value=n;search()}};
-const askMeter=()=>new Promise(ok=>{
- $('num').value='';$('ask').hidden=false;
- const end=v=>{$('ask').hidden=true;ok(v)};
- $('numOk').onclick=()=>end($('num').value);
- $('numNo').onclick=()=>end(null);
-});
-$('numScan').onclick=async()=>{const n=await scan();if(n)$('num').value=n};
-$('q').onkeydown=e=>{if(e.key==='Enter')search()};
-
-function list(a){
- $('panel').innerHTML=a.slice(0,100).map(r=>`<div class="row ${status(r)==='خطأ'?'bad':''}">
- <b>${esc(r['Survey Meter'])}</b> ${r['Replacing Meter']?'| البديل: '+esc(r['Replacing Meter']):''}<br>
- ${esc(r.Contractor)}، أولوية ${esc(r.Priority)}، ${esc(r.Area)}، ${esc(r.City)}<br>
- ${esc(r.Lat)}, ${esc(r.Long)} ${myPos&&!isNaN(r.la)?`، على بعد ${Math.round(dist(r,myPos))} م`:''} ${esc(status(r))}<br>
- <button data-a="show" data-i="${r.i}">على الخريطة</button><button data-a="nav" data-i="${r.i}">اتجاهات</button><button data-a="ok" data-i="${r.i}">الإحداثي صح</button><button data-a="no" data-i="${r.i}">الإحداثي غلط</button></div>`).join('')||'<p>لا توجد نتائج</p>';
-}
-
-$('panel').onclick=async e=>{
- const a=e.target.dataset.a;if(!a)return;
- const r=rows[e.target.dataset.i];
- if(a==='nav')return window.open(`https://www.google.com/maps/dir/?api=1&destination=${r.la},${r.lo}`);
- if(a==='show'){follow=false;if(map&&!isNaN(r.la)){map.setView([r.la,r.lo],19)}return}
- const by={time:new Date().toLocaleString('en-GB')};
- if(a==='ok')edits[r.i]={status:'صحيح',...by};
- else{
-  let num='';
-  if(confirm('هل يوجد عداد آخر في نفس الموقع؟')){
-   const v=await askMeter();
-   if(v===null)return;
-   num=digits(v);
-   if(!num)return alert('رقم غير صالح، لم يتم تغيير شيء');
-  }
-  edits[r.i]={status:'خطأ',found:num,...by};
-  if(num){
-   const n={};COLS.forEach(c=>n[c]=r[c]);
-   n['Survey Meter']=num;n['Replacing Meter']='';n.Contractor='مسح ميداني';n.Status='جديد';n.Note='بدل العداد '+r['Survey Meter'];
-   added.push(n);
-  }
- }
- await saveEdits();
- const ids=(found||[r]).map(x=>x.i);
- if(added.length&&a==='no')ids.push(base.length+added.length-1);
- prepare();found=[...new Set(ids)].map(i=>rows[i]);list(found);draw();
-};
-
-function draw(fit){
- if(!map)return;
- layer.clearLayers();
- let a=found;
- if(!a){
-  if(map.getZoom()<15)return;
-  const b=map.getBounds();
-  a=filtered().filter(r=>!isNaN(r.la)&&!isNaN(r.lo)&&b.contains([r.la,r.lo]));
- }
- const pts=[];
- a.filter(r=>!isNaN(r.la)&&!isNaN(r.lo)).slice(0,500).forEach(r=>{
-  L.circleMarker([r.la,r.lo],{radius:9,fillColor:color(r),fillOpacity:1,color:'#fff',weight:2}).on('click',()=>list([r])).addTo(layer);
-  pts.push([r.la,r.lo]);
- });
- if(fit&&pts.length)map.fitBounds(pts,{maxZoom:18,padding:[20,20]});
-}
-['con','pri','city'].forEach(id=>$(id).onchange=()=>{found=null;draw()});
-
-let layer;
-function initMap(){
- if(!window.L)return say('تعذر تحميل الخريطة، تأكد من الإنترنت');
- map=L.map('map').setView([28.3835,36.566],12);
- street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
- map.attributionControl.setPrefix(false);
- layer=L.layerGroup().addTo(map);
- meRing=L.circle([0,0],{radius:0,weight:0,fillOpacity:.12,interactive:false}).addTo(map);
- meDot=L.circleMarker([0,0],{radius:0,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
- map.on('moveend',()=>{if(!found)draw()});
- map.on('dragstart',()=>follow=false);
-}
-navigator.geolocation?.watchPosition(p=>{
- myPos={lat:p.coords.latitude,lng:p.coords.longitude};
- if(meDot){meDot.setLatLng(myPos).setRadius(7);if(map.hasLayer(meDot))meDot.bringToFront();meRing.setLatLng(myPos).setRadius(p.coords.accuracy);if(follow)map.panTo(myPos)}
-},()=>say('فعّل صلاحية الموقع للمتصفح'),{enableHighAccuracy:true});
-$('dot').onclick=()=>{
- if(!map)return;
- const on=map.hasLayer(meDot);
- [meRing,meDot].forEach(l=>on?l.remove():l.addTo(map));
- $('dot').textContent=on?'إظهار نقطتي':'إخفاء نقطتي';
-};
 let street,satellite;
 $('sat').onclick=async()=>{
  if(!map)return;
@@ -239,6 +226,58 @@ $('sat').onclick=async()=>{
  satellite=L.tileLayer(url,{maxZoom:19,maxNativeZoom:18,attribution:'Powered by Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
  street.remove();satellite.addTo(map);$('sat').textContent='خريطة عادية';say('تم تشغيل القمر الصناعي');
 };
+['con','pri'].forEach(id=>$(id).onchange=()=>{found=null;draw()});
+$('city').onchange=()=>{
+ found=null;follow=false;
+ if(satellite&&map.hasLayer(satellite))$('sat').onclick();
+ fit(filtered());draw();
+};
+
+/* المزامنة مع Google Sheets */
+let busy=false;
+async function sync(){
+ const url=localStorage.getItem('sUrl'),pass=localStorage.getItem('sPass');
+ if(!url||busy||!db)return;
+ busy=true;const sent={...pending};
+ try{
+  const res=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,edits:sent})})).json();
+  if(res.error)throw res.error;
+  for(const k in sent)if(pending[k]&&pending[k].ts===sent[k].ts)delete pending[k];
+  edits={...res.edits,...pending};await saveEdits();draw();say('تمت المزامنة');
+ }catch(e){say('لم تتم المزامنة، التعديلات محفوظة على الموبايل')}
+ busy=false;
+}
+$('sync').onclick=()=>{
+ if(!localStorage.getItem('sUrl')){
+  const u=(prompt('الصق رابط المزامنة')||'').trim(),p=(prompt('كلمة سر المزامنة')||'').trim();
+  if(!u||!p)return;
+  localStorage.setItem('sUrl',u);localStorage.setItem('sPass',p);
+ }
+ say('جاري المزامنة…');sync();
+};
+window.addEventListener('online',sync);
+
+function initMap(){
+ if(!window.L)return say('تعذر تحميل الخريطة، تأكد من الإنترنت');
+ map=L.map('map',{preferCanvas:true}).setView([28.3835,36.566],12);
+ street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+ map.attributionControl.setPrefix(false);
+ layer=L.layerGroup().addTo(map);
+ meRing=L.circle([0,0],{radius:0,weight:0,fillOpacity:.12,interactive:false}).addTo(map);
+ meDot=L.circleMarker([0,0],{radius:0,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
+ map.on('moveend',()=>{if(!found)draw()});
+ map.on('dragstart',()=>follow=false);
+}
+navigator.geolocation?.watchPosition(p=>{
+ myPos={lat:p.coords.latitude,lng:p.coords.longitude};
+ if(meDot){meDot.setLatLng(myPos).setRadius(7);if(map.hasLayer(meDot))meDot.bringToFront();meRing.setLatLng(myPos).setRadius(p.coords.accuracy);if(follow)map.panTo(myPos)}
+},()=>say('فعّل صلاحية الموقع للمتصفح'),{enableHighAccuracy:true});
+$('dot').onclick=()=>{
+ if(!map)return;
+ const on=map.hasLayer(meDot);
+ [meRing,meDot].forEach(l=>on?l.remove():l.addTo(map));
+ $('dot').textContent=on?'إظهار نقطتي':'إخفاء نقطتي';
+};
 $('me').onclick=()=>{if(!myPos||!map)return say('لم يتم تحديد الموقع أو الخريطة بعد');follow=true;found=null;map.setView(myPos,18);draw()};
 $('near').onclick=()=>{
  if(!myPos)return say('لم يتم تحديد موقعك بعد');
@@ -247,22 +286,25 @@ $('near').onclick=()=>{
 };
 $('stats').onclick=()=>{
  const a=filtered(),by={};a.forEach(r=>by[r.Contractor]=(by[r.Contractor]||0)+1);
- const c=s=>a.filter(r=>status(r)===s).length;
- $('panel').innerHTML=`<p>المواقع: ${a.length}، العدادات: ${new Set(a.map(r=>r.s)).size}<br>صح: ${c('صحيح')}، غلط: ${c('خطأ')}، جديد: ${c('جديد')}</p>`+Object.entries(by).map(([k,v])=>`<div class="row">${esc(k)}: ${v}</div>`).join('');
+ const c=x=>a.filter(r=>status(r)===x).length;
+ $('panel').innerHTML=`<p>المواقع: ${a.length}، العدادات: ${new Set(a.map(r=>r.s)).size}<br>صح: ${c('صحيح')}، غلط: ${c('خطأ')}</p>`+Object.entries(by).map(([k,v])=>`<div class="row">${esc(k)}: ${v}</div>`).join('');
 };
 $('exp').onclick=()=>{
  say('جاري التصدير…');
  setTimeout(()=>{
-  const out=rows.map(r=>{const o={};COLS.forEach(c=>o[c]=r[c]);const e=edits[r.i]||{};o.Status=status(r);o['Found Meter']=e.found||'';o['Edit Time']=e.time||'';o.Note=r.Note||'';return o});
+  const out=rows.map(r=>{const o={},e=ed(r);COLS.forEach(c=>o[c]=r[c]);o['صحة الإحداثيات']=status(r);o['رقم العداد المصحح']=e.meter||e.found||'';o['الإحداثيات المصححة']=e.lat?e.lat+', '+e.lng:'';o['وقت التعديل']=e.time||'';return o});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Meters');
   XLSX.writeFile(wb,'meters_updated.xlsx');say('تم التصدير');
  },50);
 };
-
 (async()=>{
  initMap();
- try{db=await openDB();base=await get('base')||[];edits=await get('edits')||{};added=await get('added')||[];prepare()}
- catch(e){say('المتصفح لا يسمح بالتخزين، افتح البرنامج من رابط https')}
+ try{
+  db=await openDB();base=await get('base')||[];added=await get('added')||[];edits=await get('edits')||{};pending=await get('pending')||{};
+  prepare();
+  for(const k of Object.keys(edits))if(/^\d+$/.test(k)&&rows[k]){const id=rows[k].id;edits[id]=pending[id]={...edits[k],meter:edits[k].found||'',ts:Date.now()};delete edits[k]}
+  await saveEdits();draw();sync();
+ }catch(e){say('المتصفح لا يسمح بالتخزين، افتح البرنامج من رابط https')}
 })();
 </script>
 </body>
