@@ -49,6 +49,7 @@ button{cursor:pointer}
 <button id="exp">تصدير إكسل</button>
 <button id="sat">قمر صناعي</button>
 <button id="sync">مزامنة</button>
+<button id="upd">تحديث البيانات</button>
 <button id="dot">إخفاء نقطتي</button>
 </div>
 <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
@@ -59,7 +60,7 @@ button{cursor:pointer}
 <button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
-const ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين علامتي التنصيص
+const ESRI_KEY=''; // الصق مفتاح Esri بين علامتي التنصيص
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
 let base=[],added=[],edits={},pending={},rows=[],db,map,layer,found=null,myPos,meDot,meRing,follow=false;
@@ -71,7 +72,7 @@ const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('meters',1);r.onup
 const get=k=>new Promise(ok=>{const r=db.transaction('s').objectStore('s').get(k);r.onsuccess=()=>ok(r.result)});
 const put=(k,v)=>new Promise((ok,no)=>{const t=db.transaction('s','readwrite');t.objectStore('s').put(v,k);t.oncomplete=ok;t.onerror=t.onabort=no});
 const saveEdits=()=>Promise.all([put('edits',edits),put('pending',pending)]).catch(()=>alert('لم يتم الحفظ'));
-const idOf=r=>[r['Survey Meter'],r['Replacing Meter'],r.Lat,r.Long,r.Contractor].join('|');
+const idOf=r=>[r['Survey Meter'],r['Replacing Meter'],parseFloat(r.Lat),parseFloat(r.Long),r.Contractor].map(v=>String(v).trim()).join('|');
 const ed=r=>edits[r.id]||{};
 const status=r=>ed(r).status||r.Status||'';
 const color=r=>status(r)==='خطأ'?'#c4161c':status(r)==='صحيح'?'#15803d':'#d97706';
@@ -87,22 +88,37 @@ function prepare(){
  say(rows.length?`${rows.length} موقع جاهز`:'حمّل ملف الإكسل للبدء');
 }
 $('pick').onclick=()=>$('file').click();
+async function load(data,opt){
+ const wb=XLSX.read(data,{dense:true,...opt});
+ const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+ const norm=s=>s.toLowerCase().replace(/[^a-z]/g,'');
+ const keys=Object.keys(raw[0]||{});
+ const names=COLS.map(c=>keys.find(k=>norm(k)===norm(c)));
+ const miss=COLS.filter((c,i)=>!names[i]);
+ if(miss.length)return say('أعمدة ناقصة: '+miss.join(', '));
+ base=raw.map(o=>Object.fromEntries(COLS.map((c,i)=>[c,o[names[i]]])));
+ added=[];await put('base',base);await put('added',added);
+ found=null;prepare();fit(rows);draw();
+}
 $('file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
  say('جاري قراءة الملف، قد يستغرق دقيقة…');
- try{
-  const wb=XLSX.read(await f.arrayBuffer(),{dense:true});
-  const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-  const norm=s=>s.toLowerCase().replace(/[^a-z]/g,'');
-  const keys=Object.keys(raw[0]||{});
-  const names=COLS.map(c=>keys.find(k=>norm(k)===norm(c)));
-  const miss=COLS.filter((c,i)=>!names[i]);
-  if(miss.length)return say('أعمدة ناقصة: '+miss.join(', '));
-  base=raw.map(o=>Object.fromEntries(COLS.map((c,i)=>[c,o[names[i]]])));
-  added=[];await put('base',base);await put('added',added);
-  found=null;prepare();draw();
- }catch(err){say('تعذرت قراءة أو حفظ الملف')}
+ try{await load(await f.arrayBuffer())}catch(err){say('تعذرت قراءة أو حفظ الملف')}
 };
+let loading=false;
+async function download(){
+ const url=localStorage.getItem('sUrl'),pass=localStorage.getItem('sPass');
+ if(!url)return say('اضغط مزامنة أولاً لإدخال الرابط وكلمة السر');
+ if(loading)return;loading=true;
+ say('جاري تحميل البيانات، انتظر ولا تغلق الصفحة…');
+ try{
+  const text=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,data:true})})).text();
+  if(text.startsWith('{')||text.startsWith('<'))throw text;
+  await load(text.replace(/^\uFEFF/,''),{type:'string',raw:true});
+ }catch(e){say('تعذر تحميل البيانات، راجع ملف Drive وانشر إصدار جديد من السكريبت')}
+ loading=false;
+}
+$('upd').onclick=download;
 const filtered=()=>rows.filter(r=>(!$('con').value||String(r.Contractor)===$('con').value)&&(!$('pri').value||String(r.Priority)===$('pri').value)&&(!$('city').value||String(r.City)===$('city').value));
 const dist=(r,p)=>Math.hypot((r.la-p.lat)*111320,(r.lo-p.lng)*111320*Math.cos(p.lat*Math.PI/180));
 
@@ -243,7 +259,7 @@ async function sync(){
   const res=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,edits:sent})})).json();
   if(res.error)throw res.error;
   for(const k in sent)if(pending[k]&&pending[k].ts===sent[k].ts)delete pending[k];
-  edits={...res.edits,...pending};await saveEdits();draw();say('تمت المزامنة');busy=false;return '';
+  edits={...res.edits,...pending};await saveEdits();draw();say('تمت المزامنة');busy=false;if(!base.length)download();return '';
  }catch(e){
   busy=false;say('لم تتم المزامنة، التعديلات محفوظة على الموبايل');
   return e==='pass'?'كلمة السر غير مطابقة':'الرابط لا يرد، تأكد أنه ينتهي بـ /exec وأن الوصول Anyone';
