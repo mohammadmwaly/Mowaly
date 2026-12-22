@@ -12,6 +12,9 @@
 <style>
 .full>header,.full>#bar,.full>#msg,.full>#panel{display:none!important}
 #acc{position:absolute;bottom:22px;left:8px;z-index:1000;background:#fff;color:#102a38;padding:6px 10px;border-radius:6px;font:bold 14px system-ui}
+#loc{position:absolute;bottom:58px;left:8px;z-index:1000;display:none}
+.full #loc{display:block}
+#pts{position:absolute;top:58px;right:8px;z-index:1000}
 #full{position:absolute;top:8px;right:8px;z-index:1000}
 .box{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.85);display:flex;flex-direction:column;justify-content:center;gap:8px;padding:16px}
 .box[hidden]{display:none}
@@ -286,8 +289,16 @@ function initMap(){
  street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
  map.attributionControl.setPrefix(false);
  const box=$('map');
- box.insertAdjacentHTML('beforeend','<button id="full" dir="rtl">ملء الشاشة</button><div id="acc" dir="rtl">دقة الموقع: جاري التحديد…</div>');
+ box.insertAdjacentHTML('beforeend','<button id="full" dir="rtl">ملء الشاشة</button><button id="loc" dir="rtl">◎ موقعي</button><button id="pts" dir="rtl">إخفاء النقاط</button><div id="acc" dir="rtl">دقة الموقع: جاري التحديد…</div>');
  L.DomEvent.disableClickPropagation($('full'));
+ L.DomEvent.disableClickPropagation($('loc'));
+ L.DomEvent.disableClickPropagation($('pts'));
+ $('pts').onclick=()=>{
+  const on=map.hasLayer(layer);
+  if(on){map.closePopup();layer.remove()}else layer.addTo(map);
+  $('pts').textContent=on?'إظهار النقاط':'إخفاء النقاط';
+ };
+ $('loc').onclick=()=>{if(!map.hasLayer(meDot))$('dot').onclick();$('me').onclick()};
  $('full').onclick=()=>{
   const on=document.body.classList.toggle('full');
   $('full').textContent=on?'إغلاق ملء الشاشة':'ملء الشاشة';
