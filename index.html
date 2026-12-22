@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
+<script src="config.js"></script>
 <style>
 .full>header,.full>#bar,.full>#msg,.full>#panel{display:none!important}
 #acc{position:absolute;bottom:22px;left:8px;z-index:1000;background:#fff;color:#102a38;padding:6px 10px;border-radius:6px;font:bold 14px system-ui}
@@ -36,6 +37,15 @@ button{cursor:pointer}
 .bad{color:#c4161c}
 .row button{padding:7px 10px;margin:4px 0 0 4px}
 #msg{padding:4px 10px;font-size:13px}
+#bar{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;padding:6px}
+#bar>button{grid-column:span 2;min-height:40px;padding:3px 0;font-size:11px;line-height:1.3}
+#bar>[hidden]{display:none}
+#bar>select{grid-column:span 5;min-height:36px;padding:4px;font-size:13px}
+#map>button,#map>select{font-size:13px;padding:6px 8px}
+#loc,.full #loc{display:block}
+#area,#city{position:absolute;right:8px;z-index:1000;width:125px}
+#area{top:104px}
+#city{top:150px}
 </style>
 </head>
 <body>
@@ -46,18 +56,20 @@ button{cursor:pointer}
 <button id="go">بحث</button>
 </header>
 <div id="bar">
-<button id="pick">تحميل الإكسل</button>
-<button id="me">موقعي</button>
-<button id="near">الأقرب لي</button>
+<button id="pick">📂<br>إكسل</button>
+<button id="me" hidden>موقعي</button>
+<button id="near">📍<br>الأقرب</button>
 <select id="con"><option value="">كل الشركات</option></select>
 <select id="pri"><option value="">كل الأولويات</option></select>
+<select id="area"><option value="">كل المناطق</option></select>
 <select id="city"><option value="">كل المدن</option></select>
-<button id="stats">إحصائيات</button>
-<button id="exp">تصدير إكسل</button>
-<button id="sat">قمر صناعي</button>
-<button id="sync">مزامنة</button>
-<button id="upd">تحديث البيانات</button>
-<button id="dot">إخفاء نقطتي</button>
+<button id="stats">📊<br>إحصاء</button>
+<button id="exp">⬇️<br>تصدير</button>
+<button id="sat">🛰️<br>قمر</button>
+<button id="sync">🔄<br>مزامنة</button>
+<button id="upd">☁️<br>تحديث</button>
+<button id="who">👷<br>اسمي</button>
+<button id="dot">👤<br>نقطتي</button>
 </div>
 <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
 <div id="msg"></div>
@@ -67,7 +79,7 @@ button{cursor:pointer}
 <button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
-const ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين علامتي التنصيص
+const ESRI_KEY=window.ESRI_KEY||''; // المفتاح في ملف config.js
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
 let base=[],added=[],edits={},pending={},rows=[],db,map,layer,found=null,myPos,meDot,meRing,follow=false;
@@ -88,10 +100,11 @@ const valid=r=>Math.abs(r.la)<=90&&Math.abs(r.lo)<=180&&(r.la||r.lo);
 function prepare(){
  rows=base.concat(added);
  rows.forEach((r,i)=>{r.i=i;r.id=idOf(r);r.s=digits(r['Survey Meter']);r.r=digits(r['Replacing Meter']);r.la=parseFloat(r.Lat);r.lo=parseFloat(r.Long)});
- for(const [id,col] of [['con','Contractor'],['pri','Priority'],['city','City']]){
+ for(const [id,col] of [['con','Contractor'],['pri','Priority'],['area','Area'],['city','City']]){
   const first=$(id).options[0].outerHTML;
   $(id).innerHTML=first+[...new Set(rows.map(r=>String(r[col]??'')).filter(Boolean))].sort().map(v=>`<option>${esc(v)}</option>`).join('');
  }
+ cityOptions();
  say(rows.length?`${rows.length} موقع جاهز`:'حمّل ملف الإكسل للبدء');
 }
 $('pick').onclick=()=>$('file').click();
@@ -126,7 +139,12 @@ async function download(){
  loading=false;
 }
 $('upd').onclick=download;
-const filtered=()=>rows.filter(r=>(!$('con').value||String(r.Contractor)===$('con').value)&&(!$('pri').value||String(r.Priority)===$('pri').value)&&(!$('city').value||String(r.City)===$('city').value));
+function cityOptions(){
+ const a=$('area').value;
+ const list=[...new Set(rows.filter(r=>!a||String(r.Area)===a).map(r=>String(r.City??'')).filter(Boolean))].sort();
+ $('city').innerHTML='<option value="">كل المدن</option>'+list.map(v=>`<option>${esc(v)}</option>`).join('');
+}
+const filtered=()=>rows.filter(r=>(!$('area').value||String(r.Area)===$('area').value)&&(!$('con').value||String(r.Contractor)===$('con').value)&&(!$('pri').value||String(r.Priority)===$('pri').value)&&(!$('city').value||String(r.City)===$('city').value));
 const dist=(r,p)=>Math.hypot((r.la-p.lat)*111320,(r.lo-p.lng)*111320*Math.cos(p.lat*Math.PI/180));
 
 function search(){
@@ -139,7 +157,7 @@ function search(){
 $('go').onclick=search;
 $('q').onkeydown=e=>{if(e.key==='Enter')search()};
 $('clr').onclick=()=>{
- ['q','con','pri','city'].forEach(id=>$(id).value='');
+ ['q','con','pri','area','city'].forEach(id=>$(id).value='');cityOptions();
  found=null;follow=false;$('panel').innerHTML='';say(`${rows.length} موقع`);fit(rows);draw();
 };
 function fit(a){
@@ -153,11 +171,20 @@ function list(a){
  <b>${esc(r['Survey Meter'])}</b> ${r['Replacing Meter']?'| البديل: '+esc(r['Replacing Meter']):''}<br>
  ${esc(r.Contractor)}، أولوية ${esc(r.Priority)}، ${esc(r.Area)}، ${esc(r.City)}<br>
  ${esc(r.Lat)}, ${esc(r.Long)} ${myPos&&valid(r)?`، على بعد ${Math.round(dist(r,myPos))} م`:''} ${esc(status(r))}
+ ${e.by?'<br>الفني: '+esc(e.by):''}
  ${e.meter?'<br>العداد المصحح: '+esc(e.meter):''}${e.lat?`<br>الإحداثيات المصححة: ${esc(e.lat)}, ${esc(e.lng)}`:''}<br>
  <button data-a="show" data-i="${r.i}">على الخريطة</button><button data-a="nav" data-i="${r.i}">اتجاهات</button><button data-a="ok" data-i="${r.i}">الإحداثي صح</button><button data-a="no" data-i="${r.i}">الإحداثي غلط</button></div>`}).join('')||'<p>لا توجد نتائج</p>';
 }
+function techName(change){
+ let n=localStorage.getItem('tech');
+ if(!n||change){const v=(prompt('اكتب اسمك (اسم الفني)',n||'')||'').trim();if(v){n=v;localStorage.setItem('tech',v)}}
+ return n;
+}
+$('who').onclick=()=>{const n=techName(true);if(n)say('اسم الفني: '+n)};
 async function record(r,data){
- edits[r.id]=pending[r.id]={...data,ts:Date.now(),time:new Date().toLocaleString('en-GB')};
+ const by=techName();
+ if(!by)return alert('لازم تكتب اسمك، لم يتم الحفظ');
+ edits[r.id]=pending[r.id]={...data,by,ts:Date.now(),time:new Date().toLocaleString('en-GB')};
  await saveEdits();list(found&&found.includes(r)?found:[r]);draw();sync();
 }
 const pos=r=>ed(r).lat?[+ed(r).lat,+ed(r).lng]:[r.la,r.lo];
@@ -231,7 +258,7 @@ $('scan').onclick=async()=>{const n=await scan();if(n){$('q').value=n;search()}}
 let street,satellite;
 $('sat').onclick=async()=>{
  if(!map)return;
- if(satellite&&map.hasLayer(satellite)){satellite.remove();street.addTo(map);$('sat').textContent='قمر صناعي';return}
+ if(satellite&&map.hasLayer(satellite)){satellite.remove();street.addTo(map);$('sat').innerHTML='🛰️<br>قمر';return}
  let k=ESRI_KEY||localStorage.getItem('esri');
  if(!k){k=(prompt('الصق مفتاح Esri (مرة واحدة فقط)')||'').trim();if(!k)return;localStorage.setItem('esri',k)}
  const url='https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(k);
@@ -247,9 +274,10 @@ $('sat').onclick=async()=>{
   return;
  }
  satellite=L.tileLayer(url,{maxZoom:19,maxNativeZoom:18,attribution:'Powered by Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
- street.remove();satellite.addTo(map);$('sat').textContent='خريطة عادية';say('تم تشغيل القمر الصناعي');
+ street.remove();satellite.addTo(map);$('sat').innerHTML='🗺️<br>خريطة';say('تم تشغيل القمر الصناعي');
 };
 ['con','pri'].forEach(id=>$(id).onchange=()=>{found=null;draw()});
+$('area').onchange=()=>{cityOptions();$('city').onchange()};
 $('city').onchange=()=>{
  found=null;follow=false;
  if(satellite&&map.hasLayer(satellite))$('sat').onclick();
@@ -293,6 +321,7 @@ function initMap(){
  L.DomEvent.disableClickPropagation($('full'));
  L.DomEvent.disableClickPropagation($('loc'));
  L.DomEvent.disableClickPropagation($('pts'));
+ for(const id of ['area','city']){box.appendChild($(id));L.DomEvent.disableClickPropagation($(id));L.DomEvent.disableScrollPropagation($(id))}
  $('pts').onclick=()=>{
   const on=map.hasLayer(layer);
   if(on){map.closePopup();layer.remove()}else layer.addTo(map);
@@ -319,7 +348,7 @@ $('dot').onclick=()=>{
  if(!map)return;
  const on=map.hasLayer(meDot);
  [meRing,meDot].forEach(l=>on?l.remove():l.addTo(map));
- $('dot').textContent=on?'إظهار نقطتي':'إخفاء نقطتي';
+ $('dot').style.opacity=on?.45:1;
 };
 $('me').onclick=()=>{if(!myPos||!map)return say('لم يتم تحديد الموقع أو الخريطة بعد');follow=true;found=null;map.setView(myPos,18);draw()};
 $('near').onclick=()=>{
@@ -335,7 +364,7 @@ $('stats').onclick=()=>{
 $('exp').onclick=()=>{
  say('جاري التصدير…');
  setTimeout(()=>{
-  const out=rows.map(r=>{const o={},e=ed(r);COLS.forEach(c=>o[c]=r[c]);o['صحة الإحداثيات']=status(r);o['رقم العداد المصحح']=e.meter||e.found||'';o['الإحداثيات المصححة']=e.lat?e.lat+', '+e.lng:'';o['وقت التعديل']=e.time||'';return o});
+  const out=rows.map(r=>{const o={},e=ed(r);COLS.forEach(c=>o[c]=r[c]);o['صحة الإحداثيات']=status(r);o['رقم العداد المصحح']=e.meter||e.found||'';o['الإحداثيات المصححة']=e.lat?e.lat+', '+e.lng:'';o['وقت التعديل']=e.time||'';o['اسم الفني']=e.by||'';return o});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Meters');
   XLSX.writeFile(wb,'meters_updated.xlsx');say('تم التصدير');
  },50);
