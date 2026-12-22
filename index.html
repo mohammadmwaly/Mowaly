@@ -8,7 +8,11 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
 <style>
+.full>header,.full>#bar,.full>#msg,.full>#panel{display:none!important}
+#acc{position:absolute;bottom:22px;left:8px;z-index:1000;background:#fff;color:#102a38;padding:6px 10px;border-radius:6px;font:bold 14px system-ui}
+#full{position:absolute;top:8px;right:8px;z-index:1000}
 .box{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.85);display:flex;flex-direction:column;justify-content:center;gap:8px;padding:16px}
 .box[hidden]{display:none}
 .box p{color:#fff;margin:0}
@@ -60,7 +64,7 @@ button{cursor:pointer}
 <button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
 <script>
-const ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين علامتي التنصيص
+const ESRI_KEY=''; // الصق مفتاح Esri بين علامتي التنصيص
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
 let base=[],added=[],edits={},pending={},rows=[],db,map,layer,found=null,myPos,meDot,meRing,follow=false;
@@ -278,9 +282,17 @@ window.addEventListener('online',sync);
 
 function initMap(){
  if(!window.L)return say('تعذر تحميل الخريطة، تأكد من الإنترنت');
- map=L.map('map',{preferCanvas:true}).setView([28.3835,36.566],12);
+ map=L.map('map',{preferCanvas:true,rotate:true,touchRotate:true,bearing:0,rotateControl:{closeOnZeroBearing:false}}).setView([28.3835,36.566],12);
  street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
  map.attributionControl.setPrefix(false);
+ const box=$('map');
+ box.insertAdjacentHTML('beforeend','<button id="full" dir="rtl">ملء الشاشة</button><div id="acc" dir="rtl">دقة الموقع: جاري التحديد…</div>');
+ L.DomEvent.disableClickPropagation($('full'));
+ $('full').onclick=()=>{
+  const on=document.body.classList.toggle('full');
+  $('full').textContent=on?'إغلاق ملء الشاشة':'ملء الشاشة';
+  map.invalidateSize();
+ };
  layer=L.layerGroup().addTo(map);
  meRing=L.circle([0,0],{radius:0,weight:0,fillOpacity:.12,interactive:false}).addTo(map);
  meDot=L.circleMarker([0,0],{radius:0,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
@@ -289,6 +301,7 @@ function initMap(){
 }
 navigator.geolocation?.watchPosition(p=>{
  myPos={lat:p.coords.latitude,lng:p.coords.longitude};
+ if($('acc')){const m=Math.round(p.coords.accuracy);$('acc').textContent=`دقة الموقع: ±${m} م`+(m>20?' (ضعيفة)':'');$('acc').style.color=m<=10?'#15803d':m<=20?'#b45309':'#c4161c'}
  if(meDot){meDot.setLatLng(myPos).setRadius(7);if(map.hasLayer(meDot))meDot.bringToFront();meRing.setLatLng(myPos).setRadius(p.coords.accuracy);if(follow)map.panTo(myPos)}
 },()=>say('فعّل صلاحية الموقع للمتصفح'),{enableHighAccuracy:true});
 $('dot').onclick=()=>{
