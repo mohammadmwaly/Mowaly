@@ -78,12 +78,19 @@ button{cursor:pointer}
 <div id="fix" class="box" hidden><p>تصحيح: املأ الغلط فقط</p><input id="num" inputmode="numeric" placeholder="رقم العداد المصحح"><button id="numScan">مسح باركود</button><input id="la" inputmode="decimal" placeholder="Lat"><input id="lo" inputmode="decimal" placeholder="Long"><button id="here">موقعي الحالي</button><button id="pin">حدد على الخريطة</button><button id="fixOk">حفظ</button><button id="fixNo">إلغاء</button></div>
 <button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
-<div id="lock" class="box" hidden style="z-index:3000;background:#06506b"><p>ادخل كلمة السر</p><input id="lockIn" type="password" autocomplete="off"><button id="lockOk">دخول</button></div>
+<div id="lock" class="box" hidden style="z-index:3000;background:#06506b"><p>اسم المستخدم</p><input id="lockUser" autocomplete="off"><p>كلمة السر</p><input id="lockIn" type="password" autocomplete="off"><button id="lockOk">دخول</button></div>
 <script>
 (()=>{
  const el=document.getElementById('lock'),inp=document.getElementById('lockIn');
- const lock=()=>{if(localStorage.getItem('sPass')){inp.value='';el.hidden=false}};
- const open=()=>{if(inp.value.trim()===localStorage.getItem('sPass'))el.hidden=true;else{alert('كلمة السر غير صحيحة');inp.value=''}};
+ const lock=()=>{if(localStorage.getItem('sPass')&&!(Date.now()-localStorage.getItem('okAt')<7*86400000)){inp.value='';el.hidden=false}};
+ const usr=document.getElementById('lockUser');
+ const open=()=>{
+  const u=usr.value.trim(),saved=localStorage.getItem('sUser');
+  if(u&&(!saved||u===saved)&&inp.value.trim()===localStorage.getItem('sPass')){
+   if(!saved){localStorage.setItem('sUser',u);localStorage.setItem('tech',u)}
+   localStorage.setItem('okAt',Date.now());el.hidden=true;
+  }else{alert('اسم المستخدم أو كلمة السر غير صحيحة');inp.value=''}
+ };
  document.getElementById('lockOk').onclick=open;
  inp.onkeydown=e=>{if(e.key==='Enter')open()};
  let away=0;
@@ -143,7 +150,7 @@ async function download(){
  if(loading)return;loading=true;
  say('جاري تحميل البيانات، انتظر ولا تغلق الصفحة…');
  try{
-  const text=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,data:true})})).text();
+  const text=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,user:localStorage.getItem('sUser'),data:true})})).text();
   if(text.startsWith('{')||text.startsWith('<'))throw text;
   await load(text.replace(/^\uFEFF/,''),{type:'string',raw:true});
  }catch(e){say('تعذر تحميل البيانات، راجع ملف Drive وانشر إصدار جديد من السكريبت')}
@@ -302,19 +309,21 @@ async function sync(){
  if(!url||busy||!db)return;
  busy=true;const sent={...pending};
  try{
-  const res=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,edits:sent})})).json();
+  const res=await(await fetch(url,{method:'POST',body:JSON.stringify({pass,user:localStorage.getItem('sUser'),edits:sent})})).json();
   if(res.error)throw res.error;
   for(const k in sent)if(pending[k]&&pending[k].ts===sent[k].ts)delete pending[k];
   edits={...res.edits,...pending};await saveEdits();draw();say('تمت المزامنة');busy=false;if(!base.length)download();return '';
  }catch(e){
+  if(e==='pass')localStorage.removeItem('okAt');
   busy=false;say('لم تتم المزامنة، التعديلات محفوظة على الموبايل');
-  return e==='pass'?'كلمة السر غير مطابقة':'الرابط لا يرد، تأكد أنه ينتهي بـ /exec وأن الوصول Anyone';
+  return e==='pass'?'اسم المستخدم أو كلمة السر غير مطابقة':'الرابط لا يرد، تأكد أنه ينتهي بـ /exec وأن الوصول Anyone';
  }
 }
 $('sync').onclick=()=>{
  if(!localStorage.getItem('sUrl')){
-  const u=(prompt('الصق رابط المزامنة')||'').trim(),p=(prompt('كلمة سر المزامنة')||'').trim();
-  if(!u||!p)return;
+  const u=(prompt('الصق رابط المزامنة')||'').trim(),n=(prompt('اسم المستخدم',localStorage.getItem('sUser')||'')||'').trim(),p=(prompt('كلمة سر المزامنة')||'').trim();
+  if(!u||!n||!p)return;
+  localStorage.setItem('sUser',n);localStorage.setItem('tech',n);
   localStorage.setItem('sUrl',u);localStorage.setItem('sPass',p);
  }
  say('جاري المزامنة…');
