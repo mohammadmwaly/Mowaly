@@ -1,1 +1,1 @@
-window.ESRI_KEY=''; // الصق مفتاح Esri بين العلامتين
+window.ESRI_KEY='AAPTaSxQozEwY9-hrWJRdbrMz3w..yB09MwmHhHAtj75g4Lyaga6nXb1MlEK3iTUB8zu81Os4hkA8XA_sc60eFVx5UCCJuhfZvOzNHh0pFNHQDvLUTMfIUonTkpgeeMOIi5RYAsfsKVRrsYRVzebbH62zRiWqMhkpdORLdUQYkjy9wCfmRhdbZgKLuyuBp1Ge8b4FPl-zzJY-f6w9QW5ooI423Lq1WoII6CwUMRyaaW2EUxRR-ktENoIxi9QTdy4rq8mbMltypcrpuaM6q_br3_Rh0Q..AT1_FC17lqbd'; // الصق مفتاح Esri بين العلامتين
