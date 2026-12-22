@@ -43,9 +43,9 @@ button{cursor:pointer}
 #bar>select{grid-column:span 5;min-height:36px;padding:4px;font-size:13px}
 #map>button,#map>select{font-size:13px;padding:6px 8px}
 #loc,.full #loc{display:block}
-#area,#city{position:absolute;right:8px;z-index:1000;width:125px}
-#area{top:104px}
-#city{top:150px}
+#map>#area,#map>#city{position:absolute;right:8px;z-index:1000;width:125px}
+#map>#area{top:104px}
+#map>#city{top:150px}
 </style>
 </head>
 <body>
@@ -78,7 +78,18 @@ button{cursor:pointer}
 <div id="fix" class="box" hidden><p>تصحيح: املأ الغلط فقط</p><input id="num" inputmode="numeric" placeholder="رقم العداد المصحح"><button id="numScan">مسح باركود</button><input id="la" inputmode="decimal" placeholder="Lat"><input id="lo" inputmode="decimal" placeholder="Long"><button id="here">موقعي الحالي</button><button id="pin">حدد على الخريطة</button><button id="fixOk">حفظ</button><button id="fixNo">إلغاء</button></div>
 <button id="pinOk" hidden style="position:fixed;bottom:20px;left:20px;right:20px;z-index:1500;background:#15803d;color:#fff">تأكيد مكان الدبوس</button>
 <div id="cam" class="box" hidden style="z-index:2100"><p>وجّه الكاميرا على الباركود</p><div id="reader"></div><button id="camNo">إلغاء</button></div>
+<div id="lock" class="box" hidden style="z-index:3000;background:#06506b"><p>ادخل كلمة السر</p><input id="lockIn" type="password" autocomplete="off"><button id="lockOk">دخول</button></div>
 <script>
+(()=>{
+ const el=document.getElementById('lock'),inp=document.getElementById('lockIn');
+ const lock=()=>{if(localStorage.getItem('sPass')){inp.value='';el.hidden=false}};
+ const open=()=>{if(inp.value.trim()===localStorage.getItem('sPass'))el.hidden=true;else{alert('كلمة السر غير صحيحة');inp.value=''}};
+ document.getElementById('lockOk').onclick=open;
+ inp.onkeydown=e=>{if(e.key==='Enter')open()};
+ let away=0;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)away=Date.now();else if(away&&Date.now()-away>5*60000)lock()});
+ lock();
+})();
 const ESRI_KEY=window.ESRI_KEY||''; // المفتاح في ملف config.js
 const $=id=>document.getElementById(id);
 const COLS=['Contractor','Priority','Survey Meter','Replacing Meter','Lat','Long','Area','City'];
